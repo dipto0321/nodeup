@@ -528,7 +528,7 @@ func TestVoltaCurrent_InvokesShell(t *testing.T) {
 			if req != "volta list --format=plain" {
 				t.Errorf("unexpected runShell call: %q", req)
 			}
-			return &platform.RunResult{Stdout: "node@v22.11.0 (active)\n"}, nil
+			return &platform.RunResult{Stdout: "runtime node@22.11.0 (default)\n"}, nil
 		},
 	)
 

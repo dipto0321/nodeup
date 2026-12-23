@@ -36,11 +36,20 @@ var ErrNotFound = errors.New("executable not found")
 //     should use RunShellScript which is platform-aware.
 //   - ctx is honored for cancellation.
 func RunShell(ctx context.Context, name string, args ...string) (*RunResult, error) {
+	return RunShellEnv(ctx, nil, name, args...)
+}
+
+// RunShellEnv applies extra environment variables only to the child.
+// The executable is resolved before applying overrides to PATH.
+func RunShellEnv(ctx context.Context, env []string, name string, args ...string) (*RunResult, error) {
 	if _, err := exec.LookPath(name); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)
 	}
 
 	cmd := exec.CommandContext(ctx, name, args...)
+	if len(env) != 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

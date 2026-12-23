@@ -22,9 +22,9 @@ Every time Node.js ships a new LTS or Current release, you need to:
 nodeup upgrade
 ```
 
-It auto-detects your version manager, fetches the latest LTS and Current
-from `nodejs.org`, installs them, snapshots your global packages, migrates
-them over, and (optionally) cleans up — all interactively, all resumable.
+Choose LTS, Current or both. If you choose both, pick the default before
+installation begins. Nodeup snapshots the active version’s global npm
+packages and verifies them on each new Node version before cleanup.
 
 ---
 
@@ -168,8 +168,11 @@ releases.
 # See what's available without installing anything
 nodeup check
 
-# Upgrade both LTS and Current, migrate global packages, then ask about cleanup
-nodeup upgrade
+# Choose releases interactively. The upgrade command also accepts update.
+nodeup update
+
+# Choose both and set LTS as the default without a release prompt
+nodeup upgrade --both --default lts
 
 # Just LTS
 nodeup upgrade --lts
@@ -180,9 +183,39 @@ nodeup upgrade --current
 # Plan only — no changes
 nodeup upgrade --dry-run
 
-# Non-interactive (CI-friendly)
-nodeup upgrade --yes
+# Unattended, with explicit choices and no deletion of old versions
+nodeup upgrade --both --default current --yes --no-cleanup
 ```
+
+With `--yes` alone, nodeup preserves the previous unattended behavior.
+It selects both and defaults to the last newly installed version (Current
+when both are new). Use `--no-cleanup` to keep older versions with `--yes`.
+
+### Recover missing globals after an earlier upgrade
+
+Normal upgrades only migrate to newly installed versions. If an earlier
+upgrade left you with empty globals, identify an installed source version
+that still has your packages. For example, with Vite+ and Node 22.16.0
+as the source, run the following commands, substituting your actual version.
+
+```bash
+vp env list node
+vp env exec --node 22.16.0 npm ls -g --depth=0
+nodeup update --manager vite-plus --migrate-from 22.16.0 --no-cleanup
+```
+
+Select the releases you want to repair. This explicitly replays the
+source package versions even onto already installed targets and can
+replace a different version of the same package. Use `--dry-run` to see
+the targets first. The source must still be installed. The `n` manager
+shares a single prefix and does not support `--migrate-from`.
+
+Check a specific Vite+ runtime with `vp env exec --node <version> npm ls -g --depth=0`.
+A project pin or shell override can keep your terminal on a different
+version from the new default. Only npm globals are migrated. Tools managed
+separately by `vp install -g` or Volta stay in their own inventories.
+
+### Cleanup
 
 After a successful upgrade, `nodeup upgrade` prompts you about removing old
 Node.js versions — answering **y** deletes all of them, typing a specific
@@ -269,10 +302,10 @@ In short:
 2. **Resolve** to a single manager (prompt if multiple)
 3. **Fetch** the latest LTS and Current from `nodejs.org/dist/index.json`
 4. **Diff** installed vs remote to compute the upgrade plan
-5. **Snapshot** the global packages of each version being replaced
-6. **Install** the new versions via your manager
-7. **Migrate** the snapshots to the new versions
-8. **Cleanup** old versions (opt-in)
+5. **Snapshot** the active managed version’s npm globals once
+6. **Install** missing releases and set the selected default
+7. **Migrate** and verify globals for each new version using its own npm
+8. **Clean up** old versions after successful verification
 
 ## Configuration
 

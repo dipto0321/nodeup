@@ -290,15 +290,18 @@ func (a *ASDF) Use(ver semver.Version) error {
 	return nil
 }
 
-// SetDefault runs `asdf global nodejs <v>` which writes the line
-// `nodejs <v>` to ~/.tool-versions. This is what `nodeup upgrade`
-// calls after Install.
+// SetDefault writes the user-level .tool-versions. asdf 0.16 replaced
+// the legacy global command with set -u.
 func (a *ASDF) SetDefault(ver semver.Version) error {
-	res, err := runShell(context.Background(), "asdf", "global", "nodejs", ver.String())
-	if err != nil {
-		return fmt.Errorf("asdf global nodejs %s: %w", ver, err)
+	args := []string{"global", "nodejs", ver.String()}
+	if raw, err := a.Version(); err == nil {
+		if version, err := semver.NewVersion(raw); err == nil && (version.Major() > 0 || version.Minor() >= 16) {
+			args = []string{"set", "-u", "nodejs", ver.String()}
+		}
 	}
-	_ = res
+	if _, err := runShell(context.Background(), "asdf", args...); err != nil {
+		return fmt.Errorf("asdf %s: %w", strings.Join(args, " "), err)
+	}
 	return nil
 }
 

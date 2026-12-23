@@ -80,6 +80,30 @@ run will classify it as `manager` and proceed without warning.
 
 > _Status: Phase 7 complete. Post-upgrade cleanup prompt, per-manager native mutation commands, and full distribution packaging (GoReleaser, brew/scoop taps, npm wrapper at `nodeupx@1.2.4` via OIDC Trusted Publishing) have all shipped — see `CHANGELOG.md` for the v1.1.0 → v1.2.4 history._
 
+## Release selection and package migration
+
+`nodeup update` and `nodeup upgrade` share the same prompts. After choosing
+both releases, users can select either default even when one is already
+installed. For automation, pass `--lts`, `--current` or `--both --default lts`
+with the desired default. A project or shell override can still take
+precedence over the manager default.
+
+| Manager | How the upgrade runs npm |
+| --- | --- |
+| Vite+ | `vp env exec --node <version> npm` |
+| fnm | `fnm exec --using=<version> npm` |
+| mise | `mise exec node@<version> -- npm` |
+| nvm, nodenv, asdf, Volta | Use each runtime's Node executable and bundled npm CLI with its bin directory first on the child PATH. |
+| n | Use the shared active prefix once after selecting the default. |
+| nvm-windows | Upgrade operations remain unsupported. |
+
+Nodeup snapshots the active managed runtime before installation. A normal
+upgrade leaves existing targets alone. Use `--migrate-from <installed-version>`
+to explicitly replay a source into existing targets too. On partial failure,
+cleanup is skipped and `nodeup packages restore --from <snapshot>` retries the
+pending runtimes recorded in the matching upgrade marker. A separate report
+records each runtime's attempted installs.
+
 ## Post-upgrade cleanup
 
 When `nodeup upgrade` finishes installing the new LTS and/or Current
@@ -92,8 +116,7 @@ silently), but the behavior is configurable.
 A version is a **cleanup candidate** if all three are true:
 
 1. The manager has it installed (`<manager> list` / equivalent).
-2. It's NOT one of the versions we just installed (new LTS, new
-   Current).
+2. It is outside the selected releases, including any already-installed target.
 3. It's NOT the version that's currently active on your shell. We
    detect this via `<manager> current` (or `<manager> version`,
    `<manager> list --format=plain`, etc. — see per-manager table

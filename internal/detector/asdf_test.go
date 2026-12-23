@@ -635,3 +635,17 @@ func TestASDF_AsdfDataDirHelper_TrimsAndCleans(t *testing.T) {
 		t.Errorf("asdfDataDir() = %q, must not have leading/trailing whitespace", got)
 	}
 }
+
+func TestASDFSetDefaultModern(t *testing.T) {
+	var command string
+	withStubShell(t, nil, func(req string) (*platform.RunResult, error) {
+		command = req
+		return &platform.RunResult{Stdout: "v0.18.0 (revision 2114f1e)"}, nil
+	})
+	if err := NewASDF().SetDefault(*semver.MustParse("24.12.0")); err != nil {
+		t.Fatal(err)
+	}
+	if command != "asdf set -u nodejs 24.12.0" {
+		t.Fatalf("unexpected command: %s", command)
+	}
+}

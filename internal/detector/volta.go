@@ -381,6 +381,7 @@ func parseVoltaCurrent(stdout string) (semver.Version, error) {
 			continue
 		}
 		// We only care about node. Skip other tools' rows.
+		line = strings.TrimPrefix(line, "runtime ")
 		const nodePrefix = "node@"
 		if !strings.HasPrefix(line, nodePrefix) {
 			continue

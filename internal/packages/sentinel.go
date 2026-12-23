@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/dipto0321/nodeup/internal/platform"
@@ -53,6 +54,10 @@ type UpgradeSentinel struct {
 	// NewVersion is the version being installed (or already installed,
 	// if we crashed mid-install). What `packages restore` targets.
 	NewVersion string `json:"new_version,omitempty"`
+
+	// Targets identifies the runtimes to replay on a retry. Older markers
+	// omit this field and retain manual restore into the active shell.
+	Targets []string `json:"targets,omitempty"`
 
 	// SnapshotPath is the absolute path of the snapshot that `packages
 	// restore --from` should replay against. We record it explicitly so
@@ -297,6 +302,7 @@ func sameSentinel(a, b *UpgradeSentinel) bool {
 		a.Manager == b.Manager &&
 		a.OldVersion == b.OldVersion &&
 		a.NewVersion == b.NewVersion &&
+		slices.Equal(a.Targets, b.Targets) &&
 		a.SnapshotPath == b.SnapshotPath
 }
 

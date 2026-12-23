@@ -10,6 +10,7 @@ import (
 
 	"github.com/dipto0321/nodeup/internal/detector"
 	"github.com/dipto0321/nodeup/internal/packages"
+	"github.com/dipto0321/nodeup/internal/platform"
 )
 
 // newPackagesCmd implements `nodeup packages` — manage global npm package snapshots.
@@ -167,22 +168,37 @@ func runRestore(cmd *cobra.Command, args []string) error {
 	ctx := cmd.Context()
 	fromPath, _ := cmd.Flags().GetString("from")
 
-	// runRestore doubles as the "replay the upgrade-in-progress sentinel"
-	// command — PersistentPreRunE's hint (root.go:21-40) tells the user
-	// to invoke `nodeup packages restore --from <sentinel path>`. If the
-	// restore succeeds, the sentinel's job is done and we should clear
-	// it so the next `nodeup` invocation doesn't keep warning about an
-	// "interrupted upgrade" that has in fact been resolved.
-	//
-	// We unconditionally attempt the removal after success: a sentinel
-	// from a *different* (older) upgrade is harmless stale state, and
-	// the next upgrade would overwrite it anyway. We log (don't fail)
-	// on a removal error because the user's actual goal — restored
-	// packages — has already been achieved.
+	// A matching upgrade snapshot carries exact destination versions.
+	// An unrelated manual restore must not discard that recovery state.
+	lock, err := platform.AcquireLock()
+	if err != nil {
+		return fmt.Errorf("acquire restore lock: %w", err)
+	}
+	defer func() {
+		if err := lock.Release(); err != nil {
+			writerFromCmd(cmd).Warn(fmt.Sprintf("Warning: release restore lock: %v", err))
+		}
+	}()
+	marker, _ := packages.LoadSentinel()
 	clearSentinel := func() {
-		if err := packages.RemoveSentinel(); err != nil {
+		if marker == nil || marker.SnapshotPath != fromPath {
+			return
+		}
+		if _, err := packages.RemoveSentinelIfUnchanged(marker); err != nil {
 			writerFromCmd(cmd).Warn(fmt.Sprintf("Warning: failed to clear upgrade sentinel: %v", err))
 		}
+	}
+	if fromPath != "" && marker != nil && marker.SnapshotPath == fromPath && len(marker.Targets) > 0 {
+		m, ok := detector.ByName(marker.Manager)
+		if !ok {
+			return fmt.Errorf("unknown migration manager %q", marker.Manager)
+		}
+		if err := migrateTargets(cmd, m, *marker); err != nil {
+			return fmt.Errorf("restore failed: %w", err)
+		}
+		clearSentinel()
+		writerFromCmd(cmd).Success(fmt.Sprintf("Restored packages from %s", fromPath))
+		return nil
 	}
 
 	// writeReport persists a MigrationReport so the user has a record
@@ -266,7 +282,6 @@ func runRestore(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("restore failed: %w", err)
 	}
 	writeReport(outcome.Snapshot, managerName, versionStr, outcome.Results)
-	clearSentinel()
 
 	writerFromCmd(cmd).Success(fmt.Sprintf("Restored packages for %s %s", managerName, versionStr))
 	return nil
