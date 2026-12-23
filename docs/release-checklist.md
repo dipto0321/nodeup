@@ -57,7 +57,7 @@ verify it against the **published** package, not the local checkout.
 Set `VERSION` to the tag you're shipping (without the `v`):
 
 ```bash
-VERSION=1.2.4
+VERSION=1.2.5
 
 # 1. Confirm the published metadata.
 npm view nodeupx version dependencies engines
@@ -75,7 +75,7 @@ unless the package is approved:
 
 ```
 npm warn install-scripts 1 package had install scripts blocked because they are not covered by allowScripts:
-npm warn install-scripts   nodeupx@1.2.4 (preinstall: node scripts/check.js; postinstall: node scripts/install.js)
+npm warn install-scripts   nodeupx@1.2.5 (preinstall: node scripts/check.js; postinstall: node scripts/install.js)
 ```
 
 Approve it and re-install, then confirm the binary landed and runs:
