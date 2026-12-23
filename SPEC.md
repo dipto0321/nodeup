@@ -1,11 +1,11 @@
 # SPEC — nodeup
 
 Distilled from code (README, CLAUDE.md, CONTRIBUTING.md, docs/*, and
-`internal/*` source). Last refresh: 2026-11-02 (post v1.2.4 release;
+`internal/*` source). Last refresh: 2026-12-23 (v1.2.5 release,
 §C/§I/§V/§T updated to match current state — snapshot cleanup complete
 via #130, Vite+ support complete via #124, `internal/ui` rollout
 complete via #117/#118/#119, wrapper `tar` advisory fix via #136,
-stale upgrade-marker fix via #141,
+stale upgrade-marker fix via #141, release selection and verified npm migration via #146,
 #120/#121 are commitlint relaxations).
 Caveman encoding per FORMAT.md convention (not present at repo root —
 using shapes from the caveman skill).
@@ -41,7 +41,7 @@ manual steps, single static binary, no Node runtime dependency.
 
 ## §I Interfaces
 
-- cmd: `nodeup upgrade [--lts|--current|--dry-run|--yes|--no-migrate|--keep-snapshots|--no-cleanup|--cleanup|--cleanup-version <v>|--manager <name>]`
+- cmd: `nodeup {upgrade|update} [--lts|--current|--both] [--default lts|current] [--migrate-from <version>] [--dry-run|--yes|--no-migrate|--keep-snapshots|--no-cleanup|--cleanup|--cleanup-version <v>|--manager <name>]`
 - cmd: `nodeup check [--json]`
 - cmd: `nodeup list [--json]`
 - cmd: `nodeup packages {snapshot|restore [--from <path>]|diff|cleanup [--all|--reports|--list|--yes]}`
@@ -50,7 +50,7 @@ manual steps, single static binary, no Node runtime dependency.
 - api: `GET https://nodejs.org/dist/index.json` → `Manifest ([]ManifestVersion)`
 - file: `~/.nodeup/config.yaml` (override: `$NODEUP_CONFIG`; home override: `$NODEUP_HOME`)
 - file: `<DataDir>/snapshots/<manager>-<node-version>.json`
-- file: `<DataDir>/reports/migration-<timestamp>.json` (one per upgrade, success or partial)
+- file: `<DataDir>/reports/migration-<timestamp>-<tag>.json` (one per target with attempted installs)
 - file: `<DataDir>/upgrade-in-progress.json` (sentinel; cleared automatically once
   the snapshot it points at is gone)
 - file: `<DataDir>/nodeup.lock`
@@ -92,7 +92,7 @@ manual steps, single static binary, no Node runtime dependency.
   currently `QuotePath` does not guarantee this (see known issue #43).
 - V16: cleanup: a version ⊥ deleted w/o explicit per-version `y` confirm |
   explicit `--cleanup`/`--cleanup-version`/`cfg.Cleanup.Auto`.
-- V17: cleanup candidates = `installed \ {new LTS, new Current, active version}`.
+- V17: cleanup candidates = `installed \ {selected releases, active version}`.
 - V18: `--no-cleanup` ! win over every other cleanup flag, including `--yes`.
 - V19: multi-version uninstall loop: 1 failure ⊥ abort batch — continue +
   report per-candidate result.
