@@ -119,7 +119,7 @@ versions from nodejs.org, installs them, and migrates your global npm
 packages across so you don't lose anything.
 
 Common workflows:
-  nodeup upgrade           Upgrade both LTS and Current
+  nodeup upgrade           Choose LTS, Current or both (alias: update)
   nodeup upgrade --lts     Upgrade only LTS
   nodeup check             See what's available, install nothing
   nodeup list              List installed Node versions

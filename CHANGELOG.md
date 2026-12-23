@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Interactive upgrades now ask for LTS, Current or both, then ask for
+  the default when both are selected. `update` is an alias for `upgrade`.
+  Scripts can use `--both --default lts` or `--both --default current`.
+- Migrate npm globals from the active managed Node to every new runtime.
+  Verify installed versions and keep failed targets available for retry.
+  Use `--migrate-from <version>` to repair previously installed targets.
+- Recognize Volta's runtime rows and use the user-level default command
+  for modern asdf versions.
+
 ## [1.2.4] - 2026-11-02
 
 ### Fixed

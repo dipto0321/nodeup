@@ -3,6 +3,7 @@ package packages
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,36 +38,39 @@ type SnapshotData struct {
 // Snapshot captures all globally installed npm packages for a given Node version.
 // It calls `npm ls -g --json --depth=0` and writes the result to disk.
 func Snapshot(ctx context.Context, managerName string, version semver.Version) error {
-	output, err := runNpmListGlobal(ctx)
-	if err != nil {
-		return fmt.Errorf("list global packages: %w", err)
-	}
+	return SnapshotWith(ctx, managerName, version, shellNpm)
+}
 
-	var npmOutput struct {
+// NpmRunner binds an npm command to its runtime without changing the parent shell.
+type NpmRunner func(context.Context, ...string) (*platform.RunResult, error)
+
+func shellNpm(ctx context.Context, args ...string) (*platform.RunResult, error) {
+	return runShell(ctx, "npm", args...)
+}
+
+// SnapshotWith captures the globals of the selected source runtime.
+func SnapshotWith(ctx context.Context, managerName string, version semver.Version, npm NpmRunner) error {
+	pkgs, err := listGlobals(ctx, npm)
+	if err != nil {
+		return err
+	}
+	return saveSnapshot(SnapshotData{Manager: managerName, NodeVersion: version.String(), Packages: pkgs})
+}
+
+func listGlobals(ctx context.Context, npm NpmRunner) ([]Package, error) {
+	res, err := npm(ctx, "ls", "-g", "--json", "--depth=0")
+	if err != nil {
+		return nil, fmt.Errorf("list global packages: %w", err)
+	}
+	var output struct {
 		Dependencies map[string]struct {
 			Version string `json:"version"`
 		} `json:"dependencies"`
 	}
-	if err := json.Unmarshal(output, &npmOutput); err != nil {
-		return fmt.Errorf("parse npm output: %w", err)
+	if err := json.Unmarshal([]byte(res.Stdout), &output); err != nil {
+		return nil, fmt.Errorf("parse npm output: %w", err)
 	}
-
-	pkgs := parsePackages(npmOutput.Dependencies)
-	snap := SnapshotData{
-		Manager:     managerName,
-		NodeVersion: version.String(),
-		Packages:    pkgs,
-	}
-
-	return saveSnapshot(snap)
-}
-
-func runNpmListGlobal(ctx context.Context) ([]byte, error) {
-	res, err := platform.RunShell(ctx, "npm", "ls", "-g", "--json", "--depth=0")
-	if err != nil {
-		return nil, err
-	}
-	return []byte(res.Stdout), nil
+	return parsePackages(output.Dependencies), nil
 }
 
 func parsePackages(deps map[string]struct {
@@ -218,6 +222,38 @@ func Restore(ctx context.Context, managerName string, version semver.Version) (R
 // even on the --from branch where the CLI never saw a manager name
 // from the user.
 func RestoreFromSnapshot(ctx context.Context, path string) (RestoreOutcome, error) {
+	return restoreWith(ctx, path, shellNpm)
+}
+
+// RestoreTo verifies the package list using the same runtime that installed it.
+// An exit code alone cannot tell us whether the globals are actually visible.
+func RestoreTo(ctx context.Context, path string, npm NpmRunner) (RestoreOutcome, error) {
+	out, installErr := restoreWith(ctx, path, npm)
+	if len(out.Results) == 0 || ctx.Err() != nil {
+		return out, errors.Join(installErr, ctx.Err())
+	}
+	pkgs, err := listGlobals(ctx, npm)
+	if err != nil {
+		return out, errors.Join(installErr, fmt.Errorf("verify global packages: %w", err))
+	}
+	installed := make(map[string]string, len(pkgs))
+	for _, pkg := range pkgs {
+		installed[pkg.Name] = pkg.Version
+	}
+	for i := range out.Results {
+		r := &out.Results[i]
+		got, ok := installed[r.Name]
+		r.InstalledVersion = got
+		if r.Status == "ok" && (!ok || (r.AttemptedVersion != "" && got != r.AttemptedVersion)) {
+			r.Status = "version_mismatch"
+			r.Error = fmt.Sprintf("expected %s@%s in npm ls -g, got %q", r.Name, r.AttemptedVersion, got)
+			installErr = errors.Join(installErr, errors.New(r.Error))
+		}
+	}
+	return out, installErr
+}
+
+func restoreWith(ctx context.Context, path string, npm NpmRunner) (RestoreOutcome, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return RestoreOutcome{}, fmt.Errorf("read snapshot %s: %w", path, err)
@@ -228,7 +264,7 @@ func RestoreFromSnapshot(ctx context.Context, path string) (RestoreOutcome, erro
 		return RestoreOutcome{}, fmt.Errorf("parse snapshot %s: %w", path, err)
 	}
 
-	results, err := installPackages(ctx, s.Packages)
+	results, err := installWith(ctx, s.Packages, npm)
 	return RestoreOutcome{Snapshot: s, Results: results}, err
 }
 
@@ -253,6 +289,10 @@ func RestoreFromSnapshot(ctx context.Context, path string) (RestoreOutcome, erro
 // out as a silent data-loss bug — restoring 30 globals and losing 27
 // of them because package #3 was renamed.
 func installPackages(ctx context.Context, pkgs []Package) ([]PackageResult, error) {
+	return installWith(ctx, pkgs, shellNpm)
+}
+
+func installWith(ctx context.Context, pkgs []Package, npm NpmRunner) ([]PackageResult, error) {
 	results := make([]PackageResult, 0, len(pkgs))
 	var failed int
 	var firstFailedName string
@@ -270,7 +310,7 @@ func installPackages(ctx context.Context, pkgs []Package) ([]PackageResult, erro
 			Status:           "ok",
 			AttemptedVersion: pkg.Version,
 		}
-		_, err := runShell(ctx, "npm", "install", "-g", pkgSpec(pkg))
+		_, err := npm(ctx, "install", "-g", pkgSpec(pkg))
 		if err != nil {
 			r.Status = "failed"
 			r.Error = err.Error()
